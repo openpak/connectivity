@@ -67,6 +67,29 @@ func (s *Service) Handler() http.Handler {
 		}
 		w.WriteHeader(204)
 	}))
+	// Observing eligible paths never reserves a port or disrupts a pending proof.
+	mux.HandleFunc("GET /v1/relays/bound", protect(func(w http.ResponseWriter, r *http.Request, owner string) {
+		title := r.URL.Query().Get("title")
+		if !validLabel(title) {
+			fail(w, ErrInvalid)
+			return
+		}
+		type path struct {
+			Relay
+			Forwarded uint64 `json:"forwarded_bytes"`
+			Dropped   uint64 `json:"dropped_packets"`
+		}
+		var out []path
+		s.mu.Lock()
+		now := time.Now()
+		for _, link := range s.relays {
+			if link.owner == owner && link.Bound && now.Before(link.ExpiresAt) && s.participants[link.Participants[0]].Key.Title == title {
+				out = append(out, path{link.Relay, link.forwarded, link.dropped})
+			}
+		}
+		s.mu.Unlock()
+		write(w, 200, out)
+	}))
 	mux.HandleFunc("POST /v1/relays", protect(func(w http.ResponseWriter, r *http.Request, owner string) {
 		var req RelayRequest
 		if !decode(w, r, &req) {
@@ -74,6 +97,16 @@ func (s *Service) Handler() http.Handler {
 		}
 		v, err := s.AllocateRelay(owner, req)
 		respond(w, v, err)
+	}))
+	mux.HandleFunc("POST /v1/relays/{id}/proof", protect(func(w http.ResponseWriter, r *http.Request, owner string) {
+		var req struct {
+			Participant string `json:"participant"`
+		}
+		if !decode(w, r, &req) {
+			return
+		}
+		grant, err := s.IssueProof(owner, r.PathValue("id"), req.Participant)
+		respond(w, grant, err)
 	}))
 	mux.HandleFunc("POST /v1/relays/{id}/bind", protect(func(w http.ResponseWriter, r *http.Request, owner string) {
 		var req BindRequest

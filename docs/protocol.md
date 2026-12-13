@@ -88,3 +88,38 @@ pinning also does not replace game-level authentication against on-path spoofing
 ## State and limits
 
 State is transient: a restart loses leases and native relay allocations and clients must register again. Existing TURN credentials stay valid at coturn until their encoded expiry even after release or restart; immediate revocation needs node-side session management, which this service does not have. There is no fleet-wide TURN secret and no automatic cross-region native-relay orchestration. Budgets are per backend and relay, so adapters must enforce per-player and room limits before spending their backend quota. The service preserves separate players behind a shared public IP; it does not identify a player from an IP, and game backends authenticate players and translate native protocols at the API boundary.
+
+## Authenticated UDP socket proof for controlled clients
+
+This optional OpenPak transport is separate from retail Pia and TURN.
+The trusted backend first allocates a pair of existing participant leases.
+For each side it calls `POST /v1/relays/{id}/proof` with that side's
+`participant` lease ID. The response contains the relay endpoint, a
+32-byte hex key and expiry capped at 30 seconds. Deliver only that player's
+key over an authenticated private channel. Never distribute backend tokens.
+Reissuing a grant supersedes the earlier one. A bound pair cannot be reissued.
+
+The client uses the same UDP socket throughout. Frames are 37 bytes with
+ASCII magic OPR1, one type byte and 32 bytes of data.
+
+1. Send type 1 with HMAC-SHA256(key, "hello").
+2. Accept type 2 only from the allocated endpoint. The cookie is tied to
+   the source address and port and a fresh server secret for this grant.
+3. Return type 3 with HMAC-SHA256(key, "prove" followed by the raw cookie).
+
+Both distinct endpoints must finish before either proof expires. The service
+discards the proof secrets on binding. Re-registration without the matching
+observation invalidates a binding. Expiry or release stops forwarding.
+The private `GET /v1/relays/bound?title=...` response includes only this
+owner's bound pairs, with current forwarded bytes and dropped packets.
+Do not expose participant IDs or grants to public diagnostics.
+
+### Local tests
+
+Run `go test -race ./...`. TestNATLab uses real loopback UDP sockets and
+a deterministic userspace model of mapping, filtering, nested gateways,
+a shared carrier, loss, delay and blocked UDP. It does not configure host
+firewall rules. For the cross-client checks, set HARBOR_RELAY_TEST_CLIENT
+to the compiled Harbor relay-selfcheck binary or HARBOR_BSD_TEST_CLIENT
+to a driver that calls Harbor's BSD_USA::RunSelfCheck. Test grants are local
+and short lived. These tests do not establish retail compatibility.

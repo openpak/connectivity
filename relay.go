@@ -7,6 +7,7 @@ import (
 )
 
 type relayLink struct {
+	proofs [2]socketProof
 	Relay
 	owner     string
 	conn      *net.UDPConn
@@ -130,6 +131,7 @@ func (s *Service) BindRelay(owner, id string, req BindRequest) (Relay, error) {
 			return Relay{}, ErrInvalid
 		}
 	}
+	r.proofs = [2]socketProof{}
 	r.endpoints = eps
 	r.Bound = true
 	return r.Relay, nil
@@ -159,6 +161,13 @@ func (s *Service) forward(r *relayLink) {
 		s.mu.Lock()
 		now := time.Now()
 		var to netip.AddrPort
+		if s.relays[r.ID] == r && now.Before(r.ExpiresAt) && n == 37 && string(buf[:4]) == "OPR1" {
+			if !r.Bound {
+				r.prove(from, buf[:n], now, s.cfg.AllowPrivateEndpoints)
+			}
+			s.mu.Unlock()
+			continue
+		}
 		if s.relays[r.ID] == r && r.Bound && now.Before(r.ExpiresAt) {
 			if from == r.endpoints[0] {
 				to = r.endpoints[1]

@@ -237,6 +237,9 @@ func (s *Service) Register(owner string, req RegisterRequest) (Participant, erro
 			r.ExpiresAt = expires
 		}
 		for i, pid := range r.Participants {
+			if pid == id && !r.Bound {
+				r.proofs[i] = socketProof{}
+			}
 			if pid != id || !r.Bound {
 				continue
 			}
