@@ -14,9 +14,10 @@ import (
 // sent in a datagram. The return-routability cookie is private to this
 // socket and participant, and authenticates the exact observed IP and port.
 type socketProof struct {
-	key, cookie [32]byte
-	until       time.Time
-	verified    netip.AddrPort
+	key, cookie   [32]byte
+	until         time.Time
+	verified      netip.AddrPort
+	nextChallenge time.Time
 }
 type ProofGrant struct {
 	Endpoint  string    `json:"endpoint"`
@@ -41,6 +42,7 @@ func (s *Service) IssueProof(owner, id, participant string) (ProofGrant, error) 
 		}
 		pr := &r.proofs[i]
 		*pr = socketProof{until: minTime(r.ExpiresAt, now.Add(30*time.Second))}
+		r.proofDeadline = pr.until
 		rand.Read(pr.key[:])
 		rand.Read(pr.cookie[:])
 		return ProofGrant{r.Endpoint, hex.EncodeToString(pr.key[:]), pr.until}, nil
@@ -70,6 +72,11 @@ func (r *relayLink) prove(from netip.AddrPort, b []byte, now time.Time, private 
 			if !hmac.Equal(b[5:], proofMAC(p.key, "hello", nil)) {
 				continue
 			}
+			// Limit valid hello replays per participant, independently of gameplay.
+			if now.Before(p.nextChallenge) {
+				return
+			}
+			p.nextChallenge = now.Add(5 * time.Millisecond)
 			r.conn.SetWriteDeadline(now.Add(50 * time.Millisecond))
 			_, _ = r.conn.WriteToUDPAddrPort(append([]byte("OPR1\x02"), cookie...), from)
 		case 3:
@@ -84,6 +91,7 @@ func (r *relayLink) prove(from netip.AddrPort, b []byte, now time.Time, private 
 			if other.verified.IsValid() && now.Before(other.until) {
 				r.endpoints = [2]netip.AddrPort{r.proofs[0].verified, r.proofs[1].verified}
 				r.Bound = true
+				r.proofDeadline = time.Time{}
 				r.proofs = [2]socketProof{}
 			}
 		}

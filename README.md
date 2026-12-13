@@ -48,3 +48,19 @@ All unit tests run locally with synthetic configs and zero production secrets.
 ## Licence
 
 AGPL-3.0-only. See [LICENSE](LICENSE).
+
+### Proof lifetime and local capacity checks
+
+An unbound relay with an outstanding socket proof is reclaimed on the
+expiry sweep after its last grant expires. A successful proof retains the
+original lease deadline. A participant update revokes its previous proof.
+Duplicate authenticated hellos are throttled per participant. Normal
+forwarding retains the configured per-pair bandwidth and backend limits.
+
+Set TMPDIR to a scratch directory. Run the opt-in loopback load check with
+`GOWORK=off RELAY_LOAD_PAIRS=32 go test -race -count=1 -run '^TestRelayLoad$' -v .`.
+The test uses 1–128 pairs, a port pool of 24000–24999 on loopback and
+20 bidirectional exchanges of 512-byte packets per pair. It reports elapsed
+round-trip percentiles and fails on missing, mismatched or misrouted data.
+This is a functional concurrency check. Size a production pool from measured
+regional traffic and capacity under sustained load.

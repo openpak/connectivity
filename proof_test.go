@@ -168,3 +168,14 @@ func TestProofExpiryAndScope(t *testing.T) {
 		}
 	}
 }
+
+func TestAbandonedProofReclamation(t *testing.T) {
+	s, r, _ := proofPair(t)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.relays[r.ID].proofDeadline = time.Now().Add(-time.Second)
+	s.expireLocked(time.Now())
+	if s.relays[r.ID] != nil {
+		t.Fatal("abandoned proof retained the relay port")
+	}
+}

@@ -352,7 +352,7 @@ func (s *Service) expireLocked(now time.Time) {
 		}
 	}
 	for id, r := range s.relays {
-		if !now.Before(r.ExpiresAt) {
+		if !now.Before(r.ExpiresAt) || (!r.Bound && !r.proofDeadline.IsZero() && !now.Before(r.proofDeadline)) {
 			r.conn.Close()
 			delete(s.relays, id)
 		}

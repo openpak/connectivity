@@ -7,7 +7,8 @@ import (
 )
 
 type relayLink struct {
-	proofs [2]socketProof
+	proofs        [2]socketProof
+	proofDeadline time.Time
 	Relay
 	owner     string
 	conn      *net.UDPConn
@@ -132,6 +133,7 @@ func (s *Service) BindRelay(owner, id string, req BindRequest) (Relay, error) {
 		}
 	}
 	r.proofs = [2]socketProof{}
+	r.proofDeadline = time.Time{}
 	r.endpoints = eps
 	r.Bound = true
 	return r.Relay, nil
